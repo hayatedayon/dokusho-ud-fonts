@@ -14,6 +14,9 @@ import sys
 import math
 import os
 import unicodedata
+from urllib.parse import quote
+
+import spec
 
 ROOT = Path(__file__).resolve().parent.parent
 # id, language, vertical, kern (-1=default), locl (-1=default), ss03 (-1=default), text
@@ -125,8 +128,11 @@ def prepare(output: Path, fonts_dir: Path = ROOT / "fonts"):
         f"{name}\t{lang}\t{int(vertical)}\t{kern}\t{locl}\t{ss03}\t{text}\n"
         for name, lang, vertical, kern, locl, ss03, text in CASES), encoding="utf-8")
     fonts = sorted(fonts_dir.glob("*.ttf"))
-    if len(fonts) != 4:
-        raise ValueError("build all four fonts before preparing native proofs")
+    # 受け付けるのは、ビルドが作る 4 つの名前と完全に一致するものだけ。フォルダーは信頼できない
+    # (名前は HTML の属性や URL に入る) ので、ほかの名前のファイルがあれば断る
+    expected = sorted(spec.output_name(family, weight) for family in spec.FAMILIES for weight in spec.WEIGHTS)
+    if [path.name for path in fonts] != expected:
+        raise ValueError(f"the fonts folder must hold exactly {', '.join(expected)}; build all four fonts before preparing native proofs")
     # 期待値 (送り・字形 ID・詰め) は、フォントの hmtx・cmap・GSUB・GPOS から求める。ネイティブの組版には依らない。
     # 実環境の字形 ID と送りは、比較のため成果物に残る。
     from fontTools.ttLib import TTFont
@@ -352,17 +358,20 @@ def report(output: Path, engine: str, problems: list[str]):
 
 
 def gallery(output: Path, engine: str):
+    """校正ページ。名前はすべてエスケープする: 見出しは `html.escape`、URL のパスの部分は URL エンコードしたうえで属性としてもエスケープする"""
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    shown = html.escape(engine)
     rows = ["<!doctype html><meta charset=utf-8><title>Native shaping proofs</title>",
             "<style>img{max-width:100%;border:1px solid #ccc}table{border-collapse:collapse}td{padding:6px;border:1px solid #ccc}</style>",
-            f"<h1>{engine}</h1><p>24px. Compare kern / kern-off and always-udp / locl-off, then compare the two OS artifacts with matching font SHA-256. JSON preserves glyph IDs and advances; locl-off is a diagnostic, not a passing requirement.</p>"]
+            f"<h1>{shown}</h1><p>24px. Compare kern / kern-off and always-udp / locl-off, then compare the two OS artifacts with matching font SHA-256. JSON preserves glyph IDs and advances; locl-off is a diagnostic, not a passing requirement.</p>"]
     for font, data in manifest["fonts"].items():
-        rows += [f"<h2>{font}</h2><p>SHA-256 {data['sha256']}</p>"]
+        rows += [f"<h2>{html.escape(font)}</h2><p>SHA-256 {html.escape(str(data['sha256']))}</p>"]
         for name, lang, vertical, kern, locl, ss03, text in CASES:
-            prefix = f"{engine}/{font}/{name}"
-            rows += [f"<h3>{name} ({lang}, {'vertical' if vertical else 'horizontal'})</h3>",
-                     f"<p>{html.escape(text)} <a href='{prefix}.json'>glyphs / advances</a></p>",
-                     f"<img alt='{html.escape(text, quote=True)}' src='{prefix}.png'>"]
+            prefix = "/".join(quote(part, safe="") for part in (engine, font, name))
+            link = html.escape(prefix, quote=True)
+            rows += [f"<h3>{html.escape(name)} ({lang}, {'vertical' if vertical else 'horizontal'})</h3>",
+                     f"<p>{html.escape(text)} <a href='{link}.json'>glyphs / advances</a></p>",
+                     f"<img alt='{html.escape(text, quote=True)}' src='{link}.png'>"]
     (output / "index.html").write_text("\n".join(rows), encoding="utf-8")
 
 

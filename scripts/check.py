@@ -25,6 +25,7 @@ STEPS = [
     kerning.check_outline_distance,
     names.check_license,
     native.check_native_proof_tools,
+    native.check_native_proof_names,
     # 書体 × 太さごと
     charset.check_cmap,
     latin.check_latin_letters,

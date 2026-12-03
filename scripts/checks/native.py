@@ -102,3 +102,52 @@ def check_native_proof_tools() -> None:
                     check(any("ja:" in line for line in native_proof.check_expectations(root, engine)),
                           f"native checks accept a fallback or missing glyph: {bad}")
             path.write_text(json.dumps(record))
+
+
+def check_native_proof_names() -> None:
+    """フォントのフォルダーは、ビルドが作る 4 つの名前だけを受け付け、校正ページは名前をエスケープして書く。"""
+    import json
+    import shutil
+    import tempfile
+    import native_proof
+    from .common import FONTS
+    names = sorted(spec.output_name(family, weight) for family in spec.FAMILIES for weight in spec.WEIGHTS)
+    hostile = "' onerror=alert(1) x='"
+    with tempfile.TemporaryDirectory(prefix="dokusho-native-names-") as temporary:
+        root = Path(temporary)
+        # 4 つのうち 1 つを、細工した名前にする (中身は本物のフォント)
+        folder = root / "fonts"
+        folder.mkdir()
+        for name in names:
+            shutil.copy(FONTS / name, folder / (hostile + ".ttf" if name == names[0] else name))
+        try:
+            native_proof.prepare(root / "out", folder)
+        except ValueError:
+            pass
+        else:
+            check(False, "native proof accepts a font file with an unexpected name")
+        check(not (root / "out" / "manifest.json").exists(), "native proof wrote a manifest for a rejected fonts folder")
+        # 名前が合っても、5 つ目のファイルがあれば断る
+        for name in names:
+            shutil.copy(FONTS / name, folder / name)
+        (folder / "extra.ttf").write_bytes(b"")
+        try:
+            native_proof.prepare(root / "out2", folder)
+        except ValueError:
+            pass
+        else:
+            check(False, "native proof accepts an extra font file")
+        # 4 つの名前なら受け付ける
+        (folder / hostile).with_suffix(".ttf").unlink()
+        (folder / "extra.ttf").unlink()
+        check([p.name for p in native_proof.prepare(root / "out3", folder)] == names, "native proof rejects the four expected names")
+        # 校正ページは、名前をエスケープする (manifest が書き換えられていても)
+        manifest_path = root / "out3" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        key = names[0].removesuffix(".ttf")
+        manifest["fonts"][hostile + "<b>&"] = manifest["fonts"].pop(key)
+        manifest_path.write_text(json.dumps(manifest))
+        native_proof.gallery(root / "out3", "coretext")
+        page = (root / "out3" / "index.html").read_text(encoding="utf-8")
+        check("' onerror=alert(1) x='" not in page and "<b>" not in page, "native gallery writes an unescaped font name")
+        check("%27%20onerror%3Dalert%281%29%20x%3D%27" in page, "native gallery does not URL-encode the font name")
