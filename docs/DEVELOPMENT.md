@@ -14,6 +14,8 @@ python3 -m venv .venv
 .venv/bin/python scripts/check.py           # 元のフォントと突き合わせる
 ```
 
+`scripts/check.py` は `fonts/` にあるフォントを検査するので、`scripts/` やコミットを替えたあとは、`scripts/build.py` で作り直してから動かします。古い `fonts/` のままだと、ヒンティングの検査が `unsafe instructions on glyph…` で数百件失敗します。失敗したときは、`fetch_sources.py` と `build.py` を順に動かし直して、もう一度 `check.py` を動かします。
+
 `scripts/check.py` は、できたフォントを元のフォントと突き合わせます。欧字とその置き換え・合字・字形の候補（`aalt`）が BIZ UDP と同じか、分数（`frac`）が分数の数字だけを置き換え、数字と斜線の間が BIZ UDP の分数と同じか、作った上付きの数字の太さと高さが `¹ ² ³ ⁴` と同じくらいか、代表の和文の字と `hwid` の半角の字が BIZ UD と同じ形と字幅か、FreeType でヒンティングを動かして描いた字の画素が、欧字と欧文の中の記号は BIZ UDP と、代表の和文の字は BIZ UD と同じか（libfreetype が要ります。Debian・Ubuntu は libfreetype6）、欧文の中の記号が欧字の用字系の中でだけ BIZ UDP の字になるか、約物の詰め（`halt`・`vhal`）とプロポーショナル機能（`palt`・`vpal`）・`tnum`・数字の間のコロン・結合用の記号の付く位置・縦書きの機能・足した文字・名前が正しいか、行の上と下（`usWinAscent`・`usWinDescent`。Windows の GDI はその外を描きません）からのはみ出しが元のフォントより増えていないかを確かめます。また、HarfBuzz（Chromium・Firefox・Android などが使う、文字を並べる仕組み）で実際に組んで、字を変えていない文字が和文の中で BIZ UD と同じに、欧字と欧文の中の記号が英語の文の中で BIZ UDP と同じに組まれるか、BIZ UD の合字と異体字（IVS）が同じに組まれるか、見えない文字が隠れるか、結合用の記号が前の字に乗るかを確かめます。足した機能が元の振る舞いを変えてしまうこと（1.002 から結合用の記号が前の字に乗らず、1.003 から英語の文の中のソフトハイフンが隠れていませんでした）を見つけるためです。libharfbuzz と Unicode の文字のデータが要ります（Debian・Ubuntu は libharfbuzz0b と unicode-data）。はみ出す字（`‚` `„` と、明朝 Bold のギリシャ文字のアクセント付きの字。BIZ UD・BIZ UDP と同じ）は、`scripts/overflow_page.py` が `dist/overflow.html` に描きます。CI は push のたびに作って確かめ、`vX.Y.Z` のタグを付けるとリリースを作ります。タグ `vX.Y.Z` はフォントの版 `X.YYZ` です（`v1.0.0` は 1.000）。
 
 検査は `scripts/checks/` に、対象ごとのモジュールで置いてあります。`scripts/check.py` はどの検査をどの順に実行するかだけを持つ入口です。
@@ -53,7 +55,9 @@ CI も見本を生成し、比較に必要なフォントと一緒に `DokushoUD
 
 ## GitHub Pages
 
-`.github/workflows/pages.yml` は最新のリリースのフォントから、トップの紹介のページ、文章の見本（`specimen.html`）、版の比較を作り、公開します。リリースを公開すると `release.yml` が最後にこのワークフローを起動し、手動でも実行できます。版の比較に載せる版は `scripts/versions_page.py` の `VERSIONS` に書きます。ページをまとめる処理は `scripts/pages_site.py` で、トップは `scripts/landing_page.py` が作ります。トップは、ページで使う字だけの WOFF2 のサブセットを `_site/landing/` にビルドのときに作って読み込み（フォント全体は読み込みません）、外部の資源は使いません。版の番号は `spec.py` の `VERSION`、使い方の CSS は README から取ります。手元では `specimen_page.py`、`versions_page.py`、`pages_site.py` の順に実行して `_site/` を作り、`python3 -m http.server --bind 127.0.0.1` で開きます。
+`.github/workflows/pages.yml` は最新のリリースのフォントから、トップの紹介のページ、文章の見本（`specimen.html`）、版の比較を作り、公開します。リリースを公開すると `release.yml` が最後にこのワークフローを起動し、手動でも実行できます。版の比較に載せる版は `scripts/versions_page.py` の `VERSIONS` に書きます。ページをまとめる処理は `scripts/pages_site.py` で、トップの紹介のページは `scripts/landing_page.py` が日本語の `_site/index.html` と英語の `_site/en/index.html` の 2 つに作ります。どちらのページも、そのページで使う字だけの WOFF2 のサブセットを `_site/landing/` にビルドのときに作って読み込み（フォント全体は読み込みません）、外部の資源は使いません。サブセットはページごとに作るので、英語のページは使う和文の字が少なく、最初に読み込むフォントが日本語のページより約 150 KB 小さくなります。2 つのページは、同じ並びの節で作ります。言語の切り替えはリンクで、押すと試し書きの状態（文・大きさ・縦書き・書体・比べる相手・境目の位置）と読んでいた節を `sessionStorage` に 1 度だけ置き、切り替えた先のページで戻します。節や開閉する欄（`details.more`）の数が 2 つのページで違うと戻さないので、片方の構成を変えるときは、もう片方もそろえます。版の番号は `spec.py` の `VERSION`、使い方の CSS は README から取ります。手元では `specimen_page.py`、`versions_page.py`、`pages_site.py` の順に実行して `_site/` を作り、`python3 -m http.server --bind 127.0.0.1` で開きます。
+
+ブラウザの言語がページの言語と違うときだけ、もう 1 つの言語のページを知らせる帯が出ます。帯を閉じるか言語を選ぶと、`localStorage` の `hayate-lang-hint` に残り、同じ鍵を使う Reader・Library のページにも出ません。
 
 ## 追加字・行送り・実環境の比較
 
