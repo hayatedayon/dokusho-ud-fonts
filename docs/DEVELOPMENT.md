@@ -125,6 +125,8 @@ Safari と Microsoft Edge は、同じワークフローの `browser-proof` ジ�
 - **プルリクエストごと** `.github/workflows/font-diff.yml` が、変更の前（`main`）と後を、同じ `SOURCE_DATE_EPOCH` でそれぞれの `requirements.txt` からビルドし、4 書体の TTF と WOFF2 を比べます。違いはテーブルごとに、ジョブの要約に出ます（`scripts/compare_fonts.py`。中身が同じでバイトだけ違う（並びや圧縮だけの違い）のか、中身が違うのかも分けます）。`requirements.txt` と `.github` のほかに変更の無いプルリクエスト（依存の更新だけ）でフォントが変わると、**ジョブを失敗にします**。次のリリースのフォントが変わるので、違いを読んで人が決めます。作るスクリプトを変えるプルリクエスト（フォントの改良）では、違いは意図した変更なので、注意（notice）と要約に出すだけで、失敗にしません。権限は `contents: read` だけです。手動実行（`gh workflow run font-diff.yml --ref <ブランチ>`、`-f base=<比べる前>`）もできます。
 - **手元** `.venv/bin/python scripts/deps_update.py` が、PyPI の最新を調べ、一時フォルダに前の版と最新の版の venv とリポジトリの写しを作り、同じ日時でビルドして比べ、最新の版で全検査（`scripts/check.py`）を回し、`requirements.txt` の案を出します。`--no-check` で全検査を飛ばし、`--write` で、フォントが同じで検査が通ったときだけ書き換えます。リポジトリの `.venv`・`fonts/`・`dist/` には触りません。
 
+Dependabot の minor と patch の更新は、`.github/workflows/dependabot-auto-merge.yml` が自動マージを予約し、必須の検査が通ると GitHub がマージします。必須の検査は `main` のブランチ保護で決めた `Build and check`・`Scan secrets`・`Build before and after, compare the fonts`・`Check workflow syntax and security` の 4 つです。`fonttools` の更新でフォントのバイトが変わると `font-diff.yml` が失敗し、その PR は自動ではマージされないので、違いを読んで人が決めます。メジャー更新は `python-major-review` と `github-actions-major-review` の別のグループで開き、自動ではマージしないので、変更履歴と破壊的変更を読んで作業ブランチで上げます。`paths` で動く条件を絞った検査は、起動しない PR で必須の検査が「待機中」のまま残ってマージできなくなるので、`font-diff.yml`（`Build before and after, compare the fonts`）と `workflow-lint.yml`（`Check workflow syntax and security`）はどの PR でも動きます。`font-diff.yml` は、`requirements.txt`・`scripts`・`OFL.txt` が変わらない PR では、ビルドと比較を飛ばします。
+
 更新を取り込む手順です。
 
 1. 比べた結果を読みます。フォントが同じなら、2 へ進みます。変わっていれば、どのテーブルのどこかを読み、フォントとしての意味が変わる違い（輪郭、メトリクス、GSUB・GPOS の中身）は、更新を入れず、利用者が決めます。WOFF2 の圧縮や並びだけの違いなら、そのことを記録して取り込めます。
@@ -155,7 +157,7 @@ python3 scripts/scan_secrets.py --all-history
 
 ## ワークフローの検査
 
-`workflow-lint.yml` は `.github/`・道具の入手スクリプトが変わった push・プルリクエストと、週1回の定期実行で actionlint 1.7.12（ShellCheck 0.11.0 も使用）と zizmor 1.32.0 を実行します。全ワークフローと Dependabot の設定を検査します。Action は完全なコミット SHA と版のコメントで固定し、Dependabot が両方を更新できる書き方を保ちます。更新後の Action を検査から外す設定はありません。
+`workflow-lint.yml` は、すべてのプルリクエストと、`.github/`・`scripts/install_supply_chain_tools.py`・`scripts/supply_chain_tools.json` が変わった push と、週1回の定期実行で、actionlint 1.7.12（ShellCheck 0.11.0 も使用）と zizmor 1.32.0 を実行します。全ワークフローと Dependabot の設定を検査します。Action は完全なコミット SHA と版のコメントで固定し、Dependabot が両方を更新できる書き方を保ちます。更新後の Action を検査から外す設定はありません。
 
 ```sh
 python3 scripts/install_supply_chain_tools.py actionlint shellcheck zizmor \

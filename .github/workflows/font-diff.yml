@@ -7,13 +7,13 @@ name: Font diff
 # 失敗にするのは、依存の更新だけのプルリクエスト (requirements.txt と .github 以外に違いが無い) で
 # フォントが変わったときだけ。フォントの改良のプルリクエストでは、違いは意図したものなので要約に出すだけにする。
 # 手動実行では、base (既定は main) と、選んだブランチを比べる。
+#
+# このジョブは、Dependabot の PR を自動マージする条件の 1 つ (main のブランチ保護の必須の検査) なので、
+# プルリクエストでは、どの変更でも必ず動かす。paths で動かさないと、必須の検査が「待機中」のまま残り、
+# GitHub Actions の更新など、フォントに関わらない PR がマージできなくなる。フォントが変わりうる変更
+# (requirements.txt・scripts・OFL.txt・このファイル) でなければ、ビルドと比較は飛ばして成功にする。
 on:
   pull_request:
-    paths:
-      - requirements.txt
-      - scripts/**
-      - OFL.txt
-      - .github/workflows/font-diff.yml
   workflow_dispatch:
     inputs:
       base:
@@ -48,8 +48,33 @@ jobs:
           path: before
           persist-credentials: false
 
+      # 前後で、フォントに関わるファイルが違うか。違わなければ、これより後の手順を飛ばす。
+      # 手動実行では、いつも比べる。
+      - name: Decide whether the fonts can change
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          relevant=false
+          if [ "$EVENT" != pull_request ]; then
+            relevant=true
+          else
+            for path in requirements.txt OFL.txt scripts .github/workflows/font-diff.yml; do
+              # 片方に無いときも、diff は 0 以外を返す (違うものとして扱う)
+              if ! diff -rq --exclude=__pycache__ "before/$path" "after/$path" > /dev/null 2>&1; then
+                echo "changed: $path"
+                relevant=true
+              fi
+            done
+          fi
+          if [ "$relevant" = false ]; then
+            echo "::notice title=No font-related change::requirements.txt, OFL.txt and scripts did not change; skipping the build and the comparison."
+          fi
+          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
+
       # どちらも自分の requirements.txt から作る。ランナーの Python は外からパッケージを入れられない (PEP 668) ので、venv に入れる
       - name: Install fontTools (before and after)
+        if: steps.scope.outputs.relevant == 'true'
         run: |
           for side in before after; do
             python3 -m venv "$side/.venv"
@@ -58,11 +83,13 @@ jobs:
           for side in before after; do "$side/.venv/bin/pip" list --format=freeze | grep -i -E '^(fonttools|brotli)=='; echo "($side)"; done
 
       - name: Fetch the original fonts
+        if: steps.scope.outputs.relevant == 'true'
         run: |
           for side in before after; do (cd "$side" && .venv/bin/python scripts/fetch_sources.py); done
 
       # 日時は、前後で同じにする (変更の側のコミットの日時)。違うと head の日時だけでバイトが違ってしまう
       - name: Build
+        if: steps.scope.outputs.relevant == 'true'
         run: |
           SOURCE_DATE_EPOCH="$(git -C after log -1 --format=%ct)"
           export SOURCE_DATE_EPOCH
@@ -70,6 +97,7 @@ jobs:
           sha256sum before/fonts/* after/fonts/*
 
       - name: Compare
+        if: steps.scope.outputs.relevant == 'true'
         id: compare
         run: |
           set +e
