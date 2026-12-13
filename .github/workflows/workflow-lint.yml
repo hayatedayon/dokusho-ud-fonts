@@ -6,11 +6,9 @@ on:
       - '.github/**'
       - 'scripts/install_supply_chain_tools.py'
       - 'scripts/supply_chain_tools.json'
+  # main のブランチ保護の必須の検査にしてある (Dependabot の PR の自動マージの条件)。paths で
+  # 動かさないと、検査が「待機中」のまま残る PR ができてマージできないので、PR では毎回動かす。
   pull_request:
-    paths:
-      - '.github/**'
-      - 'scripts/install_supply_chain_tools.py'
-      - 'scripts/supply_chain_tools.json'
   schedule:
     - cron: '47 18 * * 0'
   workflow_dispatch:

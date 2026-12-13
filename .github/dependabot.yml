@@ -6,26 +6,58 @@ updates:
   # 間隔は月 1 回。fonttools は月に 1〜2 回出るが、フォントのリリースはそれより少なく、早く取り込んでも
   # 利用者に届くのはリリースのときだけなので、週 1 回にして確認を増やす理由が無い。
   # セキュリティの更新は、この間隔とクールダウンでは遅らせない (cooldown は version updates だけに効く)。
+  #
+  # minor と patch の更新は、必須の検査 (font-diff.yml を含む) が通ったら
+  # .github/workflows/dependabot-auto-merge.yml が自動でマージする。フォントが変わって font-diff.yml が
+  # 失敗したものは自動ではマージされず、人が違いを読んで決める (docs/DEVELOPMENT.md の「依存の更新」)。
+  #
+  # メジャー更新は、`python-major-review` グループにまとめて開かせる。名前が `-review` で終わる
+  # グループは確認の要るプルリクエストで、dependabot-auto-merge.yml は自動でマージしない。
+  # 人が変更履歴と破壊的変更を読み、作業ブランチで上げて、プルリクエストは閉じる。
+  # (fonttools の minor が brotli のメジャーを要求するときは、組で上げられず、人が見る。)
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
     open-pull-requests-limit: 2
     groups:
       python:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
+      python-major-review:
+        patterns:
+          - '*'
+        update-types:
+          - major
 
   # Actions はコミットの SHA で固定してあり (コメントに版)、Dependabot が SHA とコメントの版を一緒に更新する。
+  # minor と patch は自動でマージし、メジャーは `github-actions-major-review` で人が見る (pip と同じ)。
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
     groups:
       github-actions:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
+      github-actions-major-review:
+        patterns:
+          - '*'
+        update-types:
+          - major
