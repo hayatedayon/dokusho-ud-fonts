@@ -6,7 +6,7 @@ Hayate Reader・Hayate Library・Hayate Kumihan の紹介ページは、この C
 
 書体 (明朝の標準・ゴシックの標準・ゴシックの太字) ごとに、塊を次のように分ける。
   - page: 紹介ページ (日英) に出る字と、ASCII・空白 (U+0020・U+00A0・U+3000)。どのページも、まずこれだけを読む
-  - 残りの字を、頻度の表を使わずに、コードの順で 9 つ: latin-symbols、kana-fullwidth、kanji-1〜6、kanji-ext
+  - 残りの字を、頻度の表を使わずに、コードの順で 11 個: latin-symbols、kana-fullwidth、kanji-1〜8、kanji-ext
 範囲 (unicode-range) は塊どうしで重ならず、全部を合わせるとフォントの cmap と同じになる。
 ページの字は、書体ごとには分けず、3 つの書体の page に同じ字を入れる (書体の分け方を、各リポジトリの
 作り方と合わせる必要がなくなる)。塊の名前には内容のハッシュを入れる。CSS の名前は固定。
@@ -57,7 +57,7 @@ BUDGET_COARSE_CHUNK = 550_000
 
 CJK_RANGES = [(0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF), (0x20000, 0x323AF), (0x2F800, 0x2FA1F)]
 MAIN_KANJI = (0x4E00, 0x9FFF)
-KANJI_PARTS = 6
+KANJI_PARTS = 8
 
 
 def is_cjk(cp: int) -> bool:
@@ -131,25 +131,32 @@ def page_codepoints(pages_dir: Path, repos: list[str]) -> set[int]:
 
 # ---- 塊の字の分け方
 
-def coarse_groups(cmap: set[int]) -> list[tuple[str, set[int]]]:
-    """フォントの cmap 全体を、ページの字と関係なく、決まった境で 9 つに分ける (ページの字が変わっても、境は動かない)"""
+def coarse_groups(cmap: set[int], weights: dict[int, int]) -> list[tuple[str, set[int]]]:
+    """フォントの cmap 全体を、ページの字と関係なく、決まった境で 11 個に分ける (ページの字が変わっても、境は動かない)。
+    漢字は、字形の点の数 (weights) の合計がほぼ同じになるように、コードの順に 8 つに切る (字数で切ると、点の多い字が集まる後ろの塊が大きくなる)"""
     latin = {c for c in cmap if c <= 0x2FFF}
     kana = {c for c in cmap if c > 0x2FFF and not is_cjk(c)}
     main = sorted(c for c in cmap if MAIN_KANJI[0] <= c <= MAIN_KANJI[1])
     ext = {c for c in cmap if is_cjk(c) and not MAIN_KANJI[0] <= c <= MAIN_KANJI[1]}
     groups = [("latin-symbols", latin), ("kana-fullwidth", kana)]
-    step = -(-len(main) // KANJI_PARTS)
-    for i in range(KANJI_PARTS):
-        groups.append((f"kanji-{i + 1}", set(main[i * step:(i + 1) * step])))
+    total = sum(weights[c] for c in main)
+    parts: list[list[int]] = [[] for _ in range(KANJI_PARTS)]
+    running = 0
+    for cp in main:
+        index = min(KANJI_PARTS - 1, running * KANJI_PARTS // total)
+        parts[index].append(cp)
+        running += weights[cp]
+    for i, part in enumerate(parts):
+        groups.append((f"kanji-{i + 1}", set(part)))
     groups.append(("kanji-ext", ext))
     return groups
 
 
-def plan(cmap: set[int], page: set[int]) -> list[tuple[str, set[int]]]:
+def plan(cmap: set[int], page: set[int], weights: dict[int, int]) -> list[tuple[str, set[int]]]:
     """(塊の名前, 字の集合) の一覧。先頭が page。全部を合わせると cmap に等しく、重ならない"""
     page_set = (page | ALWAYS) & cmap
     chunks = [("page", page_set)]
-    for name, group in coarse_groups(cmap):
+    for name, group in coarse_groups(cmap, weights):
         rest = group - page_set
         if rest:
             chunks.append((name, rest))
@@ -212,14 +219,19 @@ def build(woff2_dir: Path, page: set[int], workers: int | None = None) -> dict:
     """{"css": CSS の文字列, "files": {ファイル名: バイト列}, "meta": 検査のための情報} を返す"""
     sources = {}
     cmaps = {}
+    weights = {}
     for face, (filename, _, _) in FACES.items():
         path = woff2_dir / filename
         if not path.is_file():
             raise SystemExit(f"{path}: the release font is missing")
         sources[face] = path
-        cmaps[face] = set(TTFont(path, recalcTimestamp=False).getBestCmap())
+        font = TTFont(path, recalcTimestamp=False)
+        cmap = font.getBestCmap()
+        cmaps[face] = set(cmap)
+        glyf = font["glyf"]
+        weights[face] = {cp: len(glyf[name].getCoordinates(glyf)[0]) + 1 if glyf[name].numberOfContours else 1 for cp, name in cmap.items()}
     # ページの字は、3 つの書体のどれにも同じに入れる (フォントに無い字は、その書体では無視)
-    plans = {face: plan(cmaps[face], page) for face in FACES}
+    plans = {face: plan(cmaps[face], page, weights[face]) for face in FACES}
     jobs = [(face, name, str(sources[face]), sorted(cps)) for face, chunks in plans.items() for name, cps in chunks]
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(_job, jobs))
