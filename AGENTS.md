@@ -39,6 +39,7 @@
 6. 自動生成のリリース文は `Full Changelog` だけなので、公開後に `gh release edit --notes-file` で書きます。
    公開したフォントと SBOM の証明を `gh attestation verify` で確かめます（[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) の「SBOM と証明」）。
 7. GitHub Pages の版の比較に新しい版が出ていることを確かめます。`release.yml` が公開の最後に `pages.yml` を起動します。起動していなければ `gh workflow run pages.yml --ref main` で実行します。
+   あわせて、紹介ページ用の字体の CSS（`https://hayatedayon.github.io/dokusho-ud-fonts/web/dokusho-ud-web.css`）が開くことを確かめます。この CSS の URL は Hayate Reader・Hayate Library・Hayate Kumihan の紹介ページが読むので、変えるときは古い URL も残します。
 
 ## リリース文の書式
 
