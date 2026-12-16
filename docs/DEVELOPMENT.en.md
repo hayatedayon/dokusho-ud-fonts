@@ -53,6 +53,10 @@ Open `http://localhost:8000/dist/specimen.html` for feature controls, `dist/proo
 
 CI generates these pages and uploads a `DokushoUD-proof` artifact with the required fonts. Fonts are checked and uploaded first; proof generation or upload failures do not block a release. Serve its extracted root with an HTTP server. [docs/PROOFING.md](PROOFING.md) records the procedure and verification limits. Source-equivalence shaping checks disable the newly added `kern`; separate checks verify kerning, fixed-width exclusions, non-touching pairs and numeric feature interactions.
 
+## GitHub Pages
+
+`pages.yml` also builds the fonts for the landing pages of Hayate Reader, Hayate Library and Hayate Kumihan into `_site/web/`. `scripts/web_chunks.py` makes the chunks from the WOFF2 files of the latest release, keeping every layout feature and the hinting. For each font there is one chunk with the characters on the landing pages plus ASCII and the spaces, and nine chunks that split the remaining characters by code point; the character ranges of the chunks do not overlap. `pages.yml` reads the characters on the landing pages from the `main` branch of each app, so run `pages.yml` again after changing them. `scripts/web_chunks.py --check` builds twice and checks that the builds are identical, that the characters of all chunks add up to the cmap of the font, that the outlines, the hinting instructions and the advances match the original, and that the first load and each chunk fit the budget. Pass the folder of the WOFF2 files to `--woff2-dir` and `tests/fixtures/web-pages` to `--pages-dir`.
+
 ## Added glyphs, line spacing and native proofs
 
 `scripts/kerning.py` defines family-specific kerning before periods and commas. Only proportional ASCII punctuation enters the right classes, in a separate lookup from letter pairs, preventing earlier Class Pair zero values from masking them. `check.py` covers the new pairs and accented variants against declared adjustments, HarfBuzz advances and at least 1% em of outline clearance. It also requires hhea/typo line gaps of 1024 and checks every other line metric and `fsSelection` against BIZ UD.
