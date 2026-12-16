@@ -1,0 +1,51 @@
+name: Web chunks
+
+# 紹介ページ用の字体の塊 (scripts/web_chunks.py) の検査。最新のリリースの woff2 と、固定の試験ページで作り、
+# 2 回作って同じか、字の合計がフォントの cmap と同じか、輪郭・ヒント・送りが元と同じか、予算に収まるかを確かめる。
+# 実際の紹介ページの字は、pages.yml が公開のときに各リポジトリの main から読む
+on:
+  pull_request:
+    paths:
+      - 'scripts/web_chunks.py'
+      - 'scripts/landing_page.py'
+      - 'scripts/harfbuzz_shape.py'
+      - 'tests/fixtures/web-pages/**'
+      - 'requirements.txt'
+      - '.github/workflows/web-chunks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-chunks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the font chunks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install fontTools
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+
+      - name: Install HarfBuzz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libharfbuzz0b
+
+      - name: Fetch the WOFF2 of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.woff2' --dir woff2 --clobber
+
+      - name: Check
+        run: .venv/bin/python scripts/web_chunks.py --woff2-dir woff2 --pages-dir tests/fixtures/web-pages --check

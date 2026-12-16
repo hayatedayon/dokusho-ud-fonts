@@ -18,7 +18,7 @@ jobs:
   build:
     name: Build the site
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +51,29 @@ jobs:
           .venv/bin/python scripts/specimen_page.py
           .venv/bin/python scripts/versions_page.py
           .venv/bin/python scripts/pages_site.py
+
+      # 紹介ページ (Hayate Reader・Library・Kumihan) 用の字体の塊。ページに出る字は、各リポジトリの main の紹介ページから読む。
+      # 1 つでも読めないときは、古い字のまま公開しないように、ここで失敗にする
+      - name: Fetch the landing pages of the apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          for repo in hayate-reader hayate-library hayate-kumihan; do
+            for file in index.html en/index.html assets/style.css; do
+              mkdir -p "landing-pages/$repo/$(dirname "$file")"
+              gh api -H 'Accept: application/vnd.github.raw' "repos/$OWNER/$repo/contents/site/$file?ref=main" > "landing-pages/$repo/$file"
+            done
+          done
+
+      - name: Fetch the WOFF2 of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.woff2' --dir woff2 --clobber
+
+      # _site/web/ に、字を分けた WOFF2 の塊と CSS を置く。pages_site.py が _site/ を作り直すので、その後に動かす
+      - name: Build the font chunks for the landing pages
+        run: .venv/bin/python scripts/web_chunks.py --woff2-dir woff2 --pages-dir landing-pages --out _site/web
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
