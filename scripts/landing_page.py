@@ -1,13 +1,15 @@
 """GitHub Pages のトップになる、フォントの紹介のページを作る。日本語は index.html、英語は en/index.html。
 
-pages_site.py が _site/ に fonts/ と sources/ の TTF を置いたあとに呼ぶ。ページで使う字だけを
-WOFF2 のサブセットにして _site/landing/ に置く (フォント全体は読み込まない)。外部の資源は使わない。
+pages_site.py が _site/ に fonts/ と sources/ の TTF を置いたあとに呼ぶ。読書 UD の字体は、web_chunks.py が
+_site/web/ に作る塊の CSS (https://hayatedayon.github.io/dokusho-ud-fonts/web/dokusho-ud-web.css) を読む。
+比べる相手の BIZ UD は、ページで使う字だけを WOFF2 のサブセットにして _site/landing/ に置き、試し書きの
+完全な WOFF2 も置く (読み込むのはボタンを押したときだけ)。
 版の番号は spec.py の VERSION、使い方の CSS は README.md と README.en.md から取る。
 
     python3 scripts/landing_page.py   # 先に pages_site.py で _site/ を作っておく
 
 ページは言語ごとに 1 つの URL に分け、出力の段階で片方の言語だけにする (LANG と BASE をページごとに切り替えて組む)。
-フォントのサブセットはページごとに作る (英語のページは字が少なく、読み込みが小さくなる)。
+BIZ UD のサブセットはページごとに作る (英語のページは字が少なく、読み込みが小さくなる)。
 """
 
 import hashlib
@@ -25,12 +27,17 @@ from fontTools.ttLib import TTFont
 import spec
 
 ROOT = Path(__file__).resolve().parent.parent
+SHARED = ROOT / "scripts" / "landing_shared"
+sys.path.insert(0, str(SHARED))
+import series  # noqa: E402  シリーズの欄 (行き来とカード) の元の写し。landing_shared/ は手で直さない
+
 SITE = ROOT / "_site"
+SERIES_KEY = "fonts"  # シリーズの一覧 (landing_shared/series.json) での、このページの鍵
 PAGES = "https://hayatedayon.github.io/dokusho-ud-fonts/"
+# 読書 UD の字体 (明朝・ゴシックの標準と太字)。web_chunks.py が作る塊の CSS で、Hayate Reader・Library・Kumihan の紹介ページも同じものを読む
+FONT_CSS = PAGES + "web/dokusho-ud-web.css"
 REPOSITORY = "https://github.com/hayatedayon/dokusho-ud-fonts"
 RELEASES = f"{REPOSITORY}/releases/latest"
-READER = "https://hayatedayon.github.io/hayate-reader/"
-LIBRARY = "https://hayatedayon.github.io/hayate-library/"
 SBOM_JA = f"{REPOSITORY}/blob/main/README.md#sbom-と証明"
 SBOM_EN = f"{REPOSITORY}/blob/main/README.en.md#sbom-and-attestations"
 
@@ -43,7 +50,7 @@ KUSAMAKURA = ("山路を登りながら、こう考えた。智に働けば角�
               "意地を通せば窮屈だ。とかくに人の世は住みにくい。")
 KUSAMAKURA_FULL = KUSAMAKURA + "住みにくさが高じると、安い所へ引き越したくなる。どこへ越しても住みにくいと悟った時、詩が生れて、画が出来る。"
 CHARS_PER_LINE = 10
-# 縦組で見せる文。ビルドのときに、サブセットが元のフォントと同じに組めることを確かめる
+# 縦組で見せる文。web_chunks.py --check が、ページの塊が元のフォントと同じに組めることを確かめるときに使う
 VERTICAL_TEXTS = [KUSAMAKURA, "彼は“本当”だと言った。"]
 
 
@@ -296,10 +303,6 @@ h1,h2,h3{text-wrap:balance}
 .skip:focus{left:0}
 .top{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.5rem 2rem;padding-top:1.25rem}
 .mark{font-weight:700;font-size:.95rem;letter-spacing:.04em}
-.series ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 .25rem}
-.series a{display:inline-flex;align-items:center;min-height:2.75rem;padding:.4rem .8rem;color:var(--muted);text-decoration:none;font-family:var(--head);font-size:.92rem;line-height:1.4;border-bottom:3px solid transparent}
-.series a:hover{color:var(--ink)}
-.series a[aria-current]{color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
 .bar{display:flex;flex-wrap:wrap;gap:.25rem 1.75rem;font-size:.85rem;line-height:1.4}
 .bar .needjs{display:none}
 .js .bar .needjs{display:flex}
@@ -440,22 +443,7 @@ section>h2{counter-increment:sec;border-top:3px solid var(--strong);padding-top:
 section>h2::before{content:counter(sec,decimal-leading-zero);font-family:var(--head);font-size:.95rem;font-weight:400;color:var(--muted);letter-spacing:.08em}
 html[lang=ja] section>h2[data-sub]::after{content:attr(data-sub);margin-left:auto;font-family:var(--head);font-size:.72rem;font-weight:400;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .card{border-top:1px solid var(--rule);padding-top:1.5rem}
-.series ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 .25rem}
-.series a{display:inline-flex;align-items:center;min-height:2.75rem;padding:.4rem .8rem;color:var(--muted);text-decoration:none;font-family:var(--head);font-size:.92rem;line-height:1.4;border-bottom:3px solid transparent}
-.series a:hover{color:var(--ink)}
-.series a[aria-current]{color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
 .ph{display:inline-block}
-.sicon{width:22px;height:22px;margin-right:.5rem;flex:none}
-.sglyph{width:22px;height:22px;margin-right:.5rem;border-radius:5px;flex:none;display:inline-grid;place-items:center;background:var(--ink);color:var(--bg);font-family:var(--head);font-weight:400;font-size:.8rem;line-height:1}
-.sxs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.25rem}
-.sx{display:flex;align-items:center;gap:1rem;border:1px solid var(--rule);background:var(--card);padding:1.1rem 1.25rem;text-decoration:none;color:var(--ink);min-height:5rem}
-.sx:hover{border-color:var(--accent)}
-.sx[aria-current]{border-color:var(--strong)}
-.sx .sicon,.sx .sglyph{width:40px;height:40px;margin:0;font-size:1.3rem}
-.sx .sglyph{border-radius:9px}
-.sx-t{display:flex;flex-direction:column;min-width:0}
-.sx-t strong{font-family:var(--head);font-size:1.05rem}
-.sx-t small{color:var(--muted);font-size:.82rem;line-height:1.6}
 h1{font-size:clamp(2.2rem,5vw,4.2rem);line-height:1.2}
 h1 span{max-width:100%}
 html[lang=en] h1{font-size:clamp(1.9rem,4.4vw,3.6rem)}
@@ -465,7 +453,7 @@ html[lang=en] h1 span{display:inline}
 .read .h{font-size:1.15rem;line-height:2;max-width:26em;margin:0}
 .read .v{writing-mode:vertical-rl;font-feature-settings:"vert" 1;font-size:1.15rem;line-height:2;height:15em;width:10em;max-width:100%;margin:0}
 .read .cap{display:block;font-family:var(--head);font-size:.75rem;color:var(--muted);letter-spacing:.08em;margin-bottom:.5rem}
-@media (max-width:52rem){.sxs{grid-template-columns:minmax(0,1fr)}.read{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:52rem){.read{grid-template-columns:minmax(0,1fr)}}
 
 @media (max-width:40rem){
 .grp a,.grp button,.langhint a{display:inline-flex;align-items:center;justify-content:center;min-width:2.75rem;min-height:2.75rem}
@@ -474,7 +462,6 @@ html[lang=en] h1 span{display:inline}
 .actions a:not(.btn){display:inline-flex;align-items:center;min-height:2.75rem}
 .copy,.chk,.try-ctl input[type=range]{min-height:2.75rem}
 .cmp-layer,.cmp[data-vert] .cmp-layer{padding-top:3.5rem}
-.series a{padding:.4rem .6rem;font-size:.88rem}
 }
 .hero-sample{display:none}
 .giant{font-family:"Dokusho UD Mincho",serif;font-size:clamp(11rem,30vw,26rem);line-height:.95;color:var(--strong);align-self:center;justify-self:end;margin-right:-.05em;user-select:none}
@@ -505,6 +492,8 @@ def _grid(color: str) -> str:
 
 
 STYLE = STYLE.replace("GRIDLIGHT", _grid("b3aa96")).replace("GRIDDARK", _grid("5c5648"))
+# シリーズの欄の CSS は写しのもの。字体は写しが決めないので、ここでゴシックを指定する
+STYLE += ".series a,.sx-t strong{font-family:var(--head)}\n" + series.CSS.lstrip("\n")
 
 SCRIPT_HEAD = """(function(){var d=document.documentElement;d.classList.add('js');try{var s=localStorage,f=s.getItem('dud-face'),
 t=s.getItem('dud-theme');if(f==='gothic')d.dataset.face='gothic';if(t==='light'||t==='dark')d.dataset.theme=t}catch(e){}})();"""
@@ -616,14 +605,8 @@ pre.parentNode.insertBefore(b,pre.nextSibling)})})();"""
 
 
 def series_nav() -> str:
-    """ページの上のシリーズの行き来 (Reader・Library・読書 UD)。今のページに aria-current"""
-    def item(ja_url: str, en_url: str, ja: str, en: str, mark: str, current: bool = False) -> str:
-        cur = ' aria-current="page"' if current else ""
-        return f'<li><a href="{L(ja_url, en_url)}"{cur}>{mark}{L(ja, en)}</a></li>'
-    icon = lambda f: f'<img class="sicon" src="{BASE}landing/series-{f}.svg" width="22" height="22" alt="">'
-    items = (item(READER, READER + "en/", "Hayate Reader", "Hayate Reader", icon("reader")) + item(LIBRARY, LIBRARY + "en/", "Hayate Library", "Hayate Library", icon("library"))
-             + item(PAGES, PAGES + "en/", "読書 UD", "Dokusho UD", '<span class="sglyph" aria-hidden="true">読</span>', True))
-    return f'<nav class="series" aria-label="{L("Hayate シリーズ", "The Hayate series")}"><ul>{items}</ul></nav>'
+    """ページの上のシリーズの行き来。写しの一覧から組む。今のページに aria-current"""
+    return series.nav(SERIES_KEY, LANG, BASE + "landing/")
 
 
 def controls() -> str:
@@ -670,12 +653,7 @@ def body_html(full: dict[str, tuple[str, int]]) -> str:
 <div><span class="cap">{bi("span", "縦組", "Vertical")}</span><p class="v" lang="ja">{KUSAMAKURA}</p></div>
 </div>
 </section>'''
-    series_html = '<ul class="sxs">' + "".join(
-        f'<li><a class="sx" href="{L(ju, ju + "en/")}"{cur}>{mark}<span class="sx-t"><strong>{bi("span", nj, ne)}</strong><small>{bi("span", dj, de)}</small></span></a></li>'
-        for ju, cur, mark, nj, ne, dj, de in (
-            (READER, "", f'<img class="sicon" src="{BASE}landing/series-reader.svg" width="40" height="40" alt="">', "Hayate Reader", "Hayate Reader", "縦書き対応の EPUB・コミック|リーダー。|本を読む", "An EPUB and comic reader for vertical Japanese. For reading"),
-            (LIBRARY, "", f'<img class="sicon" src="{BASE}landing/series-library.svg" width="40" height="40" alt="">', "Hayate Library", "Hayate Library", "本棚。|本を探して、|お使いのリーダーで|開く", "A shelf for your books. Find a book and open it in your reader"),
-            (PAGES, ' aria-current="page"', '<span class="sglyph" aria-hidden="true">読</span>', "読書 UD", "Dokusho UD", "このページ", "This page"))) + "</ul>"
+    series_html = series.cards(SERIES_KEY, LANG, BASE + "landing/")
     links = [
         ("specimen.html", "文章の見本", "Text specimen", "書体・大きさ・|縦横を切り替えて|見比べる", "Switch typefaces, sizes and directions (Japanese)"),
         ("versions.html", "版ごとの変化", "Changes by version", "公開した各版を|同じ文で|見比べる", "Compare every release on the same text (Japanese)"),
@@ -764,14 +742,13 @@ def body_html(full: dict[str, tuple[str, int]]) -> str:
 
 
 class TextCollector(HTMLParser):
-    """body の中の文字を、太字の要素・元の BIZ UD で組む要素・それ以外に分けて集める"""
+    """body の中の文字のうち、元の BIZ UD・BIZ UDP で組む要素の字を集める (読書 UD の字は、塊の CSS が受け持つので集めない)"""
     VOID = {"meta", "link", "br", "img", "input", "hr"}
-    BOLD = {"h1", "h2", "h3", "strong", "b"}
 
     def __init__(self):
         super().__init__()
-        self.stack: list[tuple[str, bool, bool, bool, bool, bool]] = []
-        self.text = {"all": set(), "bold": set(), "ud": set(), "udp": set(), "tm": set()}
+        self.stack: list[tuple[str, bool, bool, bool]] = []
+        self.text = {"ud": set(), "udp": set()}
         self.in_body = False
 
     def handle_starttag(self, tag, attrs):
@@ -780,13 +757,11 @@ class TextCollector(HTMLParser):
         if tag in self.VOID:
             return
         classes = (dict(attrs).get("class") or "").split()
-        parent = self.stack[-1] if self.stack else ("", False, False, False, False, False)
-        bold = parent[1] or tag in self.BOLD or "btn" in classes or "series" in classes or "gb" in classes
-        ud = parent[2] or "ud" in classes
-        udp = parent[4] or "udp" in classes
-        tm = parent[5] or "tm" in classes
-        skip = parent[3] or tag in ("script", "style", "pre", "title")
-        self.stack.append((tag, bold, ud, skip, udp, tm))
+        parent = self.stack[-1] if self.stack else ("", False, False, False)
+        ud = parent[1] or "ud" in classes
+        udp = parent[3] or "udp" in classes
+        skip = parent[2] or tag in ("script", "style", "pre", "title")
+        self.stack.append((tag, ud, skip, udp))
 
     def handle_endtag(self, tag):
         if tag in self.VOID or not self.stack:
@@ -796,18 +771,14 @@ class TextCollector(HTMLParser):
     def handle_data(self, data):
         if not self.in_body or not self.stack:
             return
-        _, bold, ud, skip, udp, tm = self.stack[-1]
+        _, ud, skip, udp = self.stack[-1]
         if skip:
             return
         chars = {c for c in data if not c.isspace()}
-        if tm:
-            self.text["tm"].update(chars)  # 題の明朝の部分は、明朝の太字のサブセットだけに入れる (ゴシックの太字には入れない)
-            return
         if udp:
             self.text["udp"].update(chars)
-            if not ud:
-                return
-        (self.text["ud"] if ud else self.text["bold"] if bold else self.text["all"]).update(chars)
+        if ud:
+            self.text["ud"].update(chars)
 
 
 def collect(page: str) -> dict[str, set[str]]:
@@ -875,28 +846,16 @@ def verify_shaping(source: Path, subset_font: Path, chars: set[str], texts: list
             ref_shaper.close()
 
 
-def font_faces(page_text: dict[str, set[str]]) -> list[tuple[str, int, str, bool]]:
-    """サブセットを _site/landing/ に作り、(書体名, 太さ, ファイル名, 先読みするか) の一覧を返す。
-    page_text はそのページの字。サブセットはページごとに作る (英語のページは、日本語のページの説明の字が要らないぶん小さい。
-    同じ字の組なら、内容のハッシュが同じなので同じファイルになる)"""
-    ascii_chars = {chr(c) for c in range(0x20, 0x7F)} - {" "}
-    regular = page_text["all"] | ascii_chars
-    bold = page_text["bold"] | ascii_chars
+def font_faces(page_text: dict[str, set[str]]) -> list[tuple[str, int, str]]:
+    """比べる相手の BIZ UD・BIZ UDP のサブセットを _site/landing/ に作り、(書体名, 太さ, ファイル名) の一覧を返す。
+    読書 UD の字体は、塊の CSS (FONT_CSS) が受け持つのでここでは作らない。
+    page_text はそのページの字。サブセットはページごとに作る (同じ字の組なら、内容のハッシュが同じなので同じファイルになる)"""
     ud = page_text["ud"]
     udp = page_text["udp"]
-    tm = page_text["tm"]
-    faces: list[tuple[str, int, str, bool]] = []
+    faces: list[tuple[str, int, str]] = []
     jobs = []
-    # 見出しとボタンは常にゴシックの太字。本文は明朝かゴシックの標準 (切り替え)
     for family in spec.FAMILIES:
         key = family["key"].lower()
-        name = f"Dokusho UD {key.capitalize()}"
-        jobs.append((name, 400, f"dokusho-{key}-regular", SITE / "fonts" / spec.output_name(family, "Regular"), regular))
-        if key == "gothic":
-            jobs.append((name, 700, f"dokusho-{key}-bold", SITE / "fonts" / spec.output_name(family, "Bold"), bold))
-        else:
-            # 題の「読書 UD明朝」だけが使う、明朝の太字 (本物の太字。合成の太字は使わない)
-            jobs.append((name, 700, f"dokusho-{key}-bold", SITE / "fonts" / spec.output_name(family, "Bold"), tm))
         jobs.append((f"BIZ UD {key.capitalize()}", 400, f"bizud-{key}-regular", SITE / "sources" / f"{family['ud']}-Regular.ttf", ud))
         # BIZ UDP は、使っている字 (欧字の見本と試し書きの初めの文) だけ。比べる相手に選んだときに初めて使われる
         jobs.append((f"BIZ UDP {key.capitalize()}", 400, f"bizudp-{key}-regular", SITE / "sources" / f"{family['udp']}-Regular.ttf", udp))
@@ -904,21 +863,17 @@ def font_faces(page_text: dict[str, set[str]]) -> list[tuple[str, int, str, bool
     for family_name, weight, stem, source, chars in jobs:
         tmp = folder / f"{stem}.woff2"
         data = make_subset(source, chars, tmp)
-        if "dokusho" in stem:
-            verify_shaping(source, tmp, chars, VERTICAL_TEXTS)
         digest = hashlib.sha256(data).hexdigest()[:8]
         final = folder / f"{stem}.{digest}.woff2"
         tmp.replace(final)
-        faces.append((family_name, weight, final.name, stem == "dokusho-gothic-bold"))
+        faces.append((family_name, weight, final.name))
     return faces
 
 
-def face_css(faces: list[tuple[str, int, str, bool]]) -> tuple[str, str]:
-    """今のページ (BASE) から見た @font-face と先読みの link"""
-    css = "\n".join(f'@font-face{{font-family:"{name}";font-weight:{weight};font-style:normal;font-display:swap;'
-                    f'src:url("{BASE}landing/{file}") format("woff2")}}' for name, weight, file, _ in faces)
-    preload = "".join(f'<link rel="preload" href="{BASE}landing/{file}" as="font" type="font/woff2" crossorigin>' for _, _, file, pre in faces if pre)
-    return css, preload
+def face_css(faces: list[tuple[str, int, str]]) -> str:
+    """今のページ (BASE) から見た、BIZ UD の @font-face"""
+    return "\n".join(f'@font-face{{font-family:"{name}";font-weight:{weight};font-style:normal;font-display:swap;'
+                     f'src:url("{BASE}landing/{file}") format("woff2")}}' for name, weight, file in faces)
 
 
 def set_lang(lang: str) -> None:
@@ -926,10 +881,10 @@ def set_lang(lang: str) -> None:
     LANG, BASE = lang, "" if lang == "ja" else "../"
 
 
-def page_html(body: str, faces: list[tuple[str, int, str, bool]]) -> str:
+def page_html(body: str, faces: list[tuple[str, int, str]]) -> str:
     """1 つの言語のページ全体 (set_lang で言語を選んでから呼ぶ)"""
     esc = html.escape
-    css, preload = face_css(faces)
+    css = face_css(faces)
     ja_url, en_url = PAGES, PAGES + "en/"
     meta = (f'<meta name="description" content="{esc(DESCRIPTION[LANG])}">\n'
             f'<link rel="alternate" hreflang="ja" href="{ja_url}">\n<link rel="alternate" hreflang="en" href="{en_url}">\n'
@@ -947,7 +902,7 @@ def page_html(body: str, faces: list[tuple[str, int, str, bool]]) -> str:
 <title>{esc(TITLE[LANG])}</title>
 {meta}
 <meta name="color-scheme" content="light dark">
-{preload}
+<link rel="stylesheet" href="{FONT_CSS}">
 <script>{SCRIPT_HEAD}</script>
 <style>
 {css}
@@ -967,15 +922,10 @@ def build() -> list[Path]:
     """_site/index.html (日本語)・_site/en/index.html (英語) と _site/landing/*.woff2 を作る"""
     full = full_fonts()
     (SITE / "landing").mkdir(parents=True, exist_ok=True)
-    # シリーズの並びの印 (SVG)。元は Reader・Library の docs/logo.svg から印だけを取り出したもので、各リポジトリの
-    # scripts/landing/icons/*.svg と同じ中身。隣にそのリポジトリがあれば照合し、食い違えば止める (無ければ飛ばす)
-    for icon in sorted((ROOT / "scripts" / "landing_icons").glob("*.svg")):
-        for repo in ("hayate-reader", "hayate-library"):
-            origin = ROOT.parent / repo / "scripts" / "landing" / "icons" / icon.name
-            if origin.exists() and origin.read_bytes() != icon.read_bytes():
-                raise SystemExit(f"scripts/landing_icons/{icon.name} が {repo} の印と食い違う。{repo} の scripts/landing/icons/{icon.name} をコピーし直す")
-        shutil.copyfile(icon, SITE / "landing" / f"series-{icon.name}")
+    # シリーズの並びの印 (SVG)。写し (scripts/landing_shared/marks/) をそのまま置く。写しが SOURCE のとおりかは landing_check.py が確かめる
     bodies = {}
+    for item in series.DATA["items"]:
+        shutil.copyfile(SHARED / item["mark"], SITE / "landing" / f"series-{item['key']}.svg")
     for lang in ("ja", "en"):
         set_lang(lang)
         bodies[lang] = body_html(full)

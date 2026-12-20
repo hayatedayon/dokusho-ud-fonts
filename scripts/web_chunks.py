@@ -1,21 +1,23 @@
 """紹介ページ用の、字を分けた WOFF2 (塊) と、それを読む CSS を作る。
 
-Hayate Reader・Hayate Library・Hayate Kumihan の紹介ページは、この CSS (`_site/web/dokusho-ud-web.css`) を
+Hayate Reader・Hayate Library・Hayate Kumihan と、このリポジトリの紹介ページは、この CSS (`_site/web/dokusho-ud-web.css`) を
 読むだけで読書 UD の字体を使える。塊は、リリースの WOFF2 から作る。作り方は配っている字体と同じで、
 組版の機能 (GSUB・GPOS) も、ヒントも、name 表も外さない。
 
-書体 (明朝の標準・ゴシックの標準・ゴシックの太字) ごとに、塊を次のように分ける。
+書体 (明朝の標準・明朝の太字・ゴシックの標準・ゴシックの太字) ごとに、塊を次のように分ける。
+明朝の太字を使うのは、このリポジトリの紹介ページの題だけで、ほかのページは読まない (使わない書体の塊は、ブラウザが読まない)。
   - page: 紹介ページ (日英) に出る字と、ASCII・空白 (U+0020・U+00A0・U+3000)。どのページも、まずこれだけを読む
   - 残りの字を、頻度の表を使わずに、コードの順で 11 個: latin-symbols、kana-fullwidth、kanji-1〜8、kanji-ext
 範囲 (unicode-range) は塊どうしで重ならず、全部を合わせるとフォントの cmap と同じになる。
-ページの字は、書体ごとには分けず、3 つの書体の page に同じ字を入れる (書体の分け方を、各リポジトリの
+ページの字は、書体ごとには分けず、4 つの書体の page に同じ字を入れる (書体の分け方を、各リポジトリの
 作り方と合わせる必要がなくなる)。塊の名前には内容のハッシュを入れる。CSS の名前は固定。
 
     python3 scripts/web_chunks.py --woff2-dir woff2 --pages-dir landing-pages --out _site/web
     python3 scripts/web_chunks.py --woff2-dir woff2 --pages-dir tests/fixtures/web-pages --check
 
 --pages-dir には、<リポジトリ>/index.html・<リポジトリ>/en/index.html・<リポジトリ>/assets/style.css を置く
-(pages.yml が、各リポジトリの main から取る)。足りないファイルがあれば止まる。
+(pages.yml が、各リポジトリの main から取る)。このリポジトリの紹介ページ (dokusho-ud-fonts) は style.css を持たず、
+HTML 2 つだけを置く (pages.yml が、作った _site/ から写す)。足りないファイルがあれば止まる。
 --check は、2 回作って同じハッシュになること、塊の字を合わせるとフォントの cmap と同じになること、塊の字の輪郭・送りが
 元と同じこと、予算に収まることを確かめる (何も書き出さない)。作るときも、cmap と予算は確かめる。
 """
@@ -36,13 +38,17 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
-REPOS = ["hayate-reader", "hayate-library", "hayate-kumihan"]
+APP_REPOS = ["hayate-reader", "hayate-library", "hayate-kumihan"]
+OWN_REPO = "dokusho-ud-fonts"
+REPOS = APP_REPOS + [OWN_REPO]
 PAGE_FILES = ["index.html", "en/index.html", "assets/style.css"]
+OWN_PAGE_FILES = ["index.html", "en/index.html"]  # このリポジトリの紹介ページは、CSS を HTML の中に持つ
 CSS_NAME = "dokusho-ud-web.css"
 
 # 書体の名前 → (リリースの WOFF2、font-family、font-weight)
 FACES = {
     "mincho-400": ("DokushoUDMincho-Regular.woff2", "Dokusho UD Mincho", 400),
+    "mincho-700": ("DokushoUDMincho-Bold.woff2", "Dokusho UD Mincho", 700),
     "gothic-400": ("DokushoUDGothic-Regular.woff2", "Dokusho UD Gothic", 400),
     "gothic-700": ("DokushoUDGothic-Bold.woff2", "Dokusho UD Gothic", 700),
 }
@@ -50,8 +56,14 @@ FACES = {
 # いつもページの塊に入れる字: ASCII と、空白 (U+0020・U+00A0・U+3000)。空白を入れ忘れると、空白 1 字のために粗い塊が読まれる
 ALWAYS = set(range(0x20, 0x7F)) | {0xA0, 0x3000}
 
-# 予算 (バイト)。ページの塊 3 つの合計 + CSS の gzip。ヒントも機能も外さない前提で、測った数 (約 630 KB) に余裕を足した
-BUDGET_FIRST_LOAD = 650_000
+# 明朝の太字は、このリポジトリの紹介ページの題だけが使う。アプリの紹介ページが読むのは、残りの 3 つの書体
+APP_FACES = ("mincho-400", "gothic-400", "gothic-700")
+
+# 予算 (バイト)。ページの塊の合計 + CSS の gzip。ヒントも機能も外さない前提で、測った数に余裕を足した。
+# アプリの紹介ページは 3 つの書体 (測った数は約 677 KB。このリポジトリの紹介ページの字を ページの塊に足したので、足す前の約 630 KB より増えた)、
+# このリポジトリの紹介ページは明朝の太字も読むので 4 つの書体
+BUDGET_FIRST_LOAD = 720_000
+BUDGET_FIRST_LOAD_OWN = 1_100_000
 BUDGET_CSS_GZIP = 8_000
 BUDGET_COARSE_CHUNK = 550_000
 
@@ -113,7 +125,7 @@ def page_codepoints(pages_dir: Path, repos: list[str]) -> set[int]:
     """各リポジトリの紹介ページ (日英) と style.css の字。1 つでも無い・空なら止まる (古い字のまま公開しない)"""
     chars: set[str] = set()
     for repo in repos:
-        for name in PAGE_FILES:
+        for name in OWN_PAGE_FILES if repo == OWN_REPO else PAGE_FILES:
             path = pages_dir / repo / name
             if not path.is_file() or path.stat().st_size < 200:
                 raise SystemExit(f"{path}: the page is missing or too small to be a real page")
@@ -230,7 +242,7 @@ def build(woff2_dir: Path, page: set[int], workers: int | None = None) -> dict:
         cmaps[face] = set(cmap)
         glyf = font["glyf"]
         weights[face] = {cp: len(glyf[name].getCoordinates(glyf)[0]) + 1 if glyf[name].numberOfContours else 1 for cp, name in cmap.items()}
-    # ページの字は、3 つの書体のどれにも同じに入れる (フォントに無い字は、その書体では無視)
+    # ページの字は、4 つの書体のどれにも同じに入れる (フォントに無い字は、その書体では無視)
     plans = {face: plan(cmaps[face], page, weights[face]) for face in FACES}
     jobs = [(face, name, str(sources[face]), sorted(cps)) for face, chunks in plans.items() for name, cps in chunks]
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
@@ -336,7 +348,7 @@ def check_shaping(result: dict) -> None:
     """ページの塊が、元のフォントと同じに組めること (HarfBuzz。libharfbuzz が無ければ飛ばす)"""
     try:
         from harfbuzz_shape import Shaper  # noqa: F401
-        from landing_page import verify_shaping
+        from landing_page import VERTICAL_TEXTS, verify_shaping
     except SystemExit:
         print("shaping check skipped: libharfbuzz is not available")
         return
@@ -349,18 +361,20 @@ def check_shaping(result: dict) -> None:
             font.save(plain)
             page_file = Path(tmp) / f"{face}.page.woff2"
             page_file.write_bytes(result["files"][chunk["file"]])
-            verify_shaping(plain, page_file, {chr(cp) for cp in chunk["cps"]}, [])
+            verify_shaping(plain, page_file, {chr(cp) for cp in chunk["cps"]}, VERTICAL_TEXTS)
     print("the page chunks shape like the release fonts (HarfBuzz)")
 
 
 def check_budget(result: dict) -> list[str]:
     """(d) 予算"""
     chunks = result["meta"]["chunks"]
-    first = sum(c["size"] for c in chunks if c["chunk"] == "page")
     css_gzip = len(gzip.compress(result["css"].encode(), 9, mtime=0))
-    lines = [f"first load: {first} B of page chunks + {css_gzip} B of CSS (gzip) = {first + css_gzip} B (budget {BUDGET_FIRST_LOAD})"]
-    if first + css_gzip > BUDGET_FIRST_LOAD:
-        raise SystemExit("; ".join(lines) + ": over the budget")
+    lines = []
+    for label, faces, budget in (("app pages", APP_FACES, BUDGET_FIRST_LOAD), ("own page", tuple(FACES), BUDGET_FIRST_LOAD_OWN)):
+        first = sum(c["size"] for c in chunks if c["chunk"] == "page" and c["face"] in faces)
+        lines.append(f"first load ({label}): {first} B of page chunks + {css_gzip} B of CSS (gzip) = {first + css_gzip} B (budget {budget})")
+        if first + css_gzip > budget:
+            raise SystemExit("; ".join(lines) + ": over the budget")
     if css_gzip > BUDGET_CSS_GZIP:
         raise SystemExit(f"CSS is {css_gzip} B gzipped, over the budget of {BUDGET_CSS_GZIP}")
     biggest = max((c for c in chunks if c["chunk"] != "page"), key=lambda c: c["size"])
