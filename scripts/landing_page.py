@@ -1,13 +1,15 @@
 """GitHub Pages のトップになる、フォントの紹介のページを作る。日本語は index.html、英語は en/index.html。
 
-pages_site.py が _site/ に fonts/ と sources/ の TTF を置いたあとに呼ぶ。ページで使う字だけを
-WOFF2 のサブセットにして _site/landing/ に置く (フォント全体は読み込まない)。外部の資源は使わない。
+pages_site.py が _site/ に fonts/ と sources/ の TTF を置いたあとに呼ぶ。読書 UD の字体は、web_chunks.py が
+_site/web/ に作る塊の CSS (https://hayatedayon.github.io/dokusho-ud-fonts/web/dokusho-ud-web.css) を読む。
+比べる相手の BIZ UD は、ページで使う字だけを WOFF2 のサブセットにして _site/landing/ に置き、試し書きの
+完全な WOFF2 も置く (読み込むのはボタンを押したときだけ)。
 版の番号は spec.py の VERSION、使い方の CSS は README.md と README.en.md から取る。
 
     python3 scripts/landing_page.py   # 先に pages_site.py で _site/ を作っておく
 
 ページは言語ごとに 1 つの URL に分け、出力の段階で片方の言語だけにする (LANG と BASE をページごとに切り替えて組む)。
-フォントのサブセットはページごとに作る (英語のページは字が少なく、読み込みが小さくなる)。
+BIZ UD のサブセットはページごとに作る (英語のページは字が少なく、読み込みが小さくなる)。
 """
 
 import hashlib
@@ -27,6 +29,8 @@ import spec
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "_site"
 PAGES = "https://hayatedayon.github.io/dokusho-ud-fonts/"
+# 読書 UD の字体 (明朝・ゴシックの標準と太字)。web_chunks.py が作る塊の CSS で、Hayate Reader・Library・Kumihan の紹介ページも同じものを読む
+FONT_CSS = PAGES + "web/dokusho-ud-web.css"
 REPOSITORY = "https://github.com/hayatedayon/dokusho-ud-fonts"
 RELEASES = f"{REPOSITORY}/releases/latest"
 READER = "https://hayatedayon.github.io/hayate-reader/"
@@ -43,7 +47,7 @@ KUSAMAKURA = ("山路を登りながら、こう考えた。智に働けば角�
               "意地を通せば窮屈だ。とかくに人の世は住みにくい。")
 KUSAMAKURA_FULL = KUSAMAKURA + "住みにくさが高じると、安い所へ引き越したくなる。どこへ越しても住みにくいと悟った時、詩が生れて、画が出来る。"
 CHARS_PER_LINE = 10
-# 縦組で見せる文。ビルドのときに、サブセットが元のフォントと同じに組めることを確かめる
+# 縦組で見せる文。web_chunks.py --check が、ページの塊が元のフォントと同じに組めることを確かめるときに使う
 VERTICAL_TEXTS = [KUSAMAKURA, "彼は“本当”だと言った。"]
 
 
@@ -764,14 +768,13 @@ def body_html(full: dict[str, tuple[str, int]]) -> str:
 
 
 class TextCollector(HTMLParser):
-    """body の中の文字を、太字の要素・元の BIZ UD で組む要素・それ以外に分けて集める"""
+    """body の中の文字のうち、元の BIZ UD・BIZ UDP で組む要素の字を集める (読書 UD の字は、塊の CSS が受け持つので集めない)"""
     VOID = {"meta", "link", "br", "img", "input", "hr"}
-    BOLD = {"h1", "h2", "h3", "strong", "b"}
 
     def __init__(self):
         super().__init__()
-        self.stack: list[tuple[str, bool, bool, bool, bool, bool]] = []
-        self.text = {"all": set(), "bold": set(), "ud": set(), "udp": set(), "tm": set()}
+        self.stack: list[tuple[str, bool, bool, bool]] = []
+        self.text = {"ud": set(), "udp": set()}
         self.in_body = False
 
     def handle_starttag(self, tag, attrs):
@@ -780,13 +783,11 @@ class TextCollector(HTMLParser):
         if tag in self.VOID:
             return
         classes = (dict(attrs).get("class") or "").split()
-        parent = self.stack[-1] if self.stack else ("", False, False, False, False, False)
-        bold = parent[1] or tag in self.BOLD or "btn" in classes or "series" in classes or "gb" in classes
-        ud = parent[2] or "ud" in classes
-        udp = parent[4] or "udp" in classes
-        tm = parent[5] or "tm" in classes
-        skip = parent[3] or tag in ("script", "style", "pre", "title")
-        self.stack.append((tag, bold, ud, skip, udp, tm))
+        parent = self.stack[-1] if self.stack else ("", False, False, False)
+        ud = parent[1] or "ud" in classes
+        udp = parent[3] or "udp" in classes
+        skip = parent[2] or tag in ("script", "style", "pre", "title")
+        self.stack.append((tag, ud, skip, udp))
 
     def handle_endtag(self, tag):
         if tag in self.VOID or not self.stack:
@@ -796,18 +797,14 @@ class TextCollector(HTMLParser):
     def handle_data(self, data):
         if not self.in_body or not self.stack:
             return
-        _, bold, ud, skip, udp, tm = self.stack[-1]
+        _, ud, skip, udp = self.stack[-1]
         if skip:
             return
         chars = {c for c in data if not c.isspace()}
-        if tm:
-            self.text["tm"].update(chars)  # 題の明朝の部分は、明朝の太字のサブセットだけに入れる (ゴシックの太字には入れない)
-            return
         if udp:
             self.text["udp"].update(chars)
-            if not ud:
-                return
-        (self.text["ud"] if ud else self.text["bold"] if bold else self.text["all"]).update(chars)
+        if ud:
+            self.text["ud"].update(chars)
 
 
 def collect(page: str) -> dict[str, set[str]]:
@@ -875,28 +872,16 @@ def verify_shaping(source: Path, subset_font: Path, chars: set[str], texts: list
             ref_shaper.close()
 
 
-def font_faces(page_text: dict[str, set[str]]) -> list[tuple[str, int, str, bool]]:
-    """サブセットを _site/landing/ に作り、(書体名, 太さ, ファイル名, 先読みするか) の一覧を返す。
-    page_text はそのページの字。サブセットはページごとに作る (英語のページは、日本語のページの説明の字が要らないぶん小さい。
-    同じ字の組なら、内容のハッシュが同じなので同じファイルになる)"""
-    ascii_chars = {chr(c) for c in range(0x20, 0x7F)} - {" "}
-    regular = page_text["all"] | ascii_chars
-    bold = page_text["bold"] | ascii_chars
+def font_faces(page_text: dict[str, set[str]]) -> list[tuple[str, int, str]]:
+    """比べる相手の BIZ UD・BIZ UDP のサブセットを _site/landing/ に作り、(書体名, 太さ, ファイル名) の一覧を返す。
+    読書 UD の字体は、塊の CSS (FONT_CSS) が受け持つのでここでは作らない。
+    page_text はそのページの字。サブセットはページごとに作る (同じ字の組なら、内容のハッシュが同じなので同じファイルになる)"""
     ud = page_text["ud"]
     udp = page_text["udp"]
-    tm = page_text["tm"]
-    faces: list[tuple[str, int, str, bool]] = []
+    faces: list[tuple[str, int, str]] = []
     jobs = []
-    # 見出しとボタンは常にゴシックの太字。本文は明朝かゴシックの標準 (切り替え)
     for family in spec.FAMILIES:
         key = family["key"].lower()
-        name = f"Dokusho UD {key.capitalize()}"
-        jobs.append((name, 400, f"dokusho-{key}-regular", SITE / "fonts" / spec.output_name(family, "Regular"), regular))
-        if key == "gothic":
-            jobs.append((name, 700, f"dokusho-{key}-bold", SITE / "fonts" / spec.output_name(family, "Bold"), bold))
-        else:
-            # 題の「読書 UD明朝」だけが使う、明朝の太字 (本物の太字。合成の太字は使わない)
-            jobs.append((name, 700, f"dokusho-{key}-bold", SITE / "fonts" / spec.output_name(family, "Bold"), tm))
         jobs.append((f"BIZ UD {key.capitalize()}", 400, f"bizud-{key}-regular", SITE / "sources" / f"{family['ud']}-Regular.ttf", ud))
         # BIZ UDP は、使っている字 (欧字の見本と試し書きの初めの文) だけ。比べる相手に選んだときに初めて使われる
         jobs.append((f"BIZ UDP {key.capitalize()}", 400, f"bizudp-{key}-regular", SITE / "sources" / f"{family['udp']}-Regular.ttf", udp))
@@ -904,21 +889,17 @@ def font_faces(page_text: dict[str, set[str]]) -> list[tuple[str, int, str, bool
     for family_name, weight, stem, source, chars in jobs:
         tmp = folder / f"{stem}.woff2"
         data = make_subset(source, chars, tmp)
-        if "dokusho" in stem:
-            verify_shaping(source, tmp, chars, VERTICAL_TEXTS)
         digest = hashlib.sha256(data).hexdigest()[:8]
         final = folder / f"{stem}.{digest}.woff2"
         tmp.replace(final)
-        faces.append((family_name, weight, final.name, stem == "dokusho-gothic-bold"))
+        faces.append((family_name, weight, final.name))
     return faces
 
 
-def face_css(faces: list[tuple[str, int, str, bool]]) -> tuple[str, str]:
-    """今のページ (BASE) から見た @font-face と先読みの link"""
-    css = "\n".join(f'@font-face{{font-family:"{name}";font-weight:{weight};font-style:normal;font-display:swap;'
-                    f'src:url("{BASE}landing/{file}") format("woff2")}}' for name, weight, file, _ in faces)
-    preload = "".join(f'<link rel="preload" href="{BASE}landing/{file}" as="font" type="font/woff2" crossorigin>' for _, _, file, pre in faces if pre)
-    return css, preload
+def face_css(faces: list[tuple[str, int, str]]) -> str:
+    """今のページ (BASE) から見た、BIZ UD の @font-face"""
+    return "\n".join(f'@font-face{{font-family:"{name}";font-weight:{weight};font-style:normal;font-display:swap;'
+                     f'src:url("{BASE}landing/{file}") format("woff2")}}' for name, weight, file in faces)
 
 
 def set_lang(lang: str) -> None:
@@ -926,10 +907,10 @@ def set_lang(lang: str) -> None:
     LANG, BASE = lang, "" if lang == "ja" else "../"
 
 
-def page_html(body: str, faces: list[tuple[str, int, str, bool]]) -> str:
+def page_html(body: str, faces: list[tuple[str, int, str]]) -> str:
     """1 つの言語のページ全体 (set_lang で言語を選んでから呼ぶ)"""
     esc = html.escape
-    css, preload = face_css(faces)
+    css = face_css(faces)
     ja_url, en_url = PAGES, PAGES + "en/"
     meta = (f'<meta name="description" content="{esc(DESCRIPTION[LANG])}">\n'
             f'<link rel="alternate" hreflang="ja" href="{ja_url}">\n<link rel="alternate" hreflang="en" href="{en_url}">\n'
@@ -947,7 +928,7 @@ def page_html(body: str, faces: list[tuple[str, int, str, bool]]) -> str:
 <title>{esc(TITLE[LANG])}</title>
 {meta}
 <meta name="color-scheme" content="light dark">
-{preload}
+<link rel="stylesheet" href="{FONT_CSS}">
 <script>{SCRIPT_HEAD}</script>
 <style>
 {css}
