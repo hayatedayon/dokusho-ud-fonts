@@ -52,7 +52,7 @@ jobs:
           .venv/bin/python scripts/versions_page.py
           .venv/bin/python scripts/pages_site.py
 
-      # 紹介ページ (Hayate Reader・Library・Kumihan) 用の字体の塊。ページに出る字は、各リポジトリの main の紹介ページから読む。
+      # 紹介ページ (Hayate Reader・Library・Kumihan と、このリポジトリ) 用の字体の塊。ページに出る字は、各リポジトリの main の紹介ページから読む。
       # 1 つでも読めないときは、古い字のまま公開しないように、ここで失敗にする
       - name: Fetch the landing pages of the apps
         env:
@@ -65,6 +65,13 @@ jobs:
               gh api -H 'Accept: application/vnd.github.raw' "repos/$OWNER/$repo/contents/site/$file?ref=main" > "landing-pages/$repo/$file"
             done
           done
+
+      # このリポジトリの紹介ページ (pages_site.py が作った _site/ のもの) の字も、ページの塊に入れる
+      - name: Copy the landing pages of this repository
+        run: |
+          mkdir -p landing-pages/dokusho-ud-fonts/en
+          cp _site/index.html landing-pages/dokusho-ud-fonts/index.html
+          cp _site/en/index.html landing-pages/dokusho-ud-fonts/en/index.html
 
       - name: Fetch the WOFF2 of the latest release
         env:
