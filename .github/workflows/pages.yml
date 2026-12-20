@@ -52,6 +52,10 @@ jobs:
           .venv/bin/python scripts/versions_page.py
           .venv/bin/python scripts/pages_site.py
 
+      # 紹介ページのシリーズの欄が、scripts/landing_shared/ の写しから組んだものと同じか。違えば公開しない
+      - name: Check the series section of the landing pages
+        run: python3 scripts/landing_check.py --site
+
       # 紹介ページ (Hayate Reader・Library・Kumihan と、このリポジトリ) 用の字体の塊。ページに出る字は、各リポジトリの main の紹介ページから読む。
       # 1 つでも読めないときは、古い字のまま公開しないように、ここで失敗にする
       - name: Fetch the landing pages of the apps

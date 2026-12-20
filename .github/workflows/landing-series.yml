@@ -1,0 +1,37 @@
+name: Landing series
+
+# 紹介ページのシリーズの欄の写し (scripts/landing_shared/) が、SOURCE の記録どおりで手で変えられていないかと、
+# 一覧の検査 (説明の長さ、印、文字の色のコントラスト比) をする。標準ライブラリの Python だけで動く。
+# 作ったページに写しから組んだ欄が入っているかは、pages.yml がページを作った後に確かめる
+on:
+  pull_request:
+    paths:
+      - 'scripts/landing_shared/**'
+      - 'scripts/landing_check.py'
+      - 'scripts/landing_page.py'
+      - '.github/workflows/landing-series.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: landing-series-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the series copy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the copy and the series list
+        run: python3 scripts/landing_check.py
+
+      - name: Check the series list by itself
+        run: python3 scripts/landing_shared/series.py --check

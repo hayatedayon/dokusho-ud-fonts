@@ -59,6 +59,8 @@ CI も見本を生成し、比較に必要なフォントと一緒に `DokushoUD
 
 `pages.yml` は、読書 UD を紹介ページで使う Hayate のアプリ（Hayate Reader・Hayate Library・Hayate Kumihan）と、このリポジトリの紹介ページ用のフォントも `_site/web/` に作ります。塊は `scripts/web_chunks.py` が最新のリリースの WOFF2 から作り、組版の機能もヒントも外しません。フォント（明朝の標準と太字、ゴシックの標準と太字）ごとに、紹介ページに出る字と ASCII・空白をまとめた塊が 1 つと、残りの字をコードの順に分けた塊が 11 個あり、字の範囲は塊どうしで重なりません。明朝の太字を使うのはこのリポジトリの紹介ページのタイトルだけなので、Hayate のアプリの紹介ページは、明朝の太字の塊を読みません。紹介ページの字は、`pages.yml` が各アプリの `main` と、このリポジトリで作った `_site/` のページから読むので、字を変えたら、`pages.yml` を動かし直します。`scripts/web_chunks.py` に `--check` を付けると、2 回作って同じになるか、塊の字を合わせるとフォントの cmap と同じになるか、輪郭とヒントの命令と送りが元と同じか、最初に読む量と塊 1 つの大きさが予算に収まるかを確かめます。`--woff2-dir` には WOFF2 のフォルダを、`--pages-dir` には `tests/fixtures/web-pages` を渡します。
 
+紹介ページの「Hayate シリーズ」の欄（ページの上の行き来と、最後のカード）は、シリーズで共有する別のリポジトリ hayate-shared の `landing/` を写した `scripts/landing_shared/` から組みます。写しは手で直さず、hayate-shared の `landing/` で直してから、`sync.py put` で置き直します。`python3 scripts/landing_check.py` は、写しが `SOURCE`（写した元のコミットと、ファイルごとの SHA-256 を書いた記録）どおりかと、一覧の説明の長さ・印・文字の色のコントラスト比を調べ、`--site` を付けると、作った `_site/` の行き来・カード・CSS・印が写しから組んだものと同じかも調べます。`--site` なしの検査は、写しや `landing_page.py` を変えるプルリクエストで `landing-series.yml` が動かし、`--site` 付きの検査は、`pages.yml` がページを作ったあとに動かします。
+
 ブラウザの言語がページの言語と違うときだけ、もう 1 つの言語のページを知らせる帯が出ます。帯を閉じるか言語を選ぶと、`localStorage` の `hayate-lang-hint` に残り、同じ鍵を使う Reader・Library のページにも出ません。
 
 ## 追加字・行送り・実環境の比較
